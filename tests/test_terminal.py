@@ -94,7 +94,7 @@ def test_an_update_snapshots_every_pool_then_streams_topgrade(server, engine, co
     assert all(c.kwargs["snap_name"].startswith("pre-update-") for c in snapshots)
 
     assert launched == [["su", "-", "admin", "-c",
-                         "DEBIAN_FRONTEND=noninteractive topgrade --yes --config /etc/freedomnas/topgrade.toml"]]
+                         "DEBIAN_FRONTEND=noninteractive topgrade --yes --no-self-update --config /etc/freedomnas/topgrade.toml"]]
     lines = [(m["stream"], m["line"]) for m in messages if "line" in m]
     # Nobody went through /configure here, so the defaults are written first.
     assert lines[0][1].startswith("Wrote default configuration to ")

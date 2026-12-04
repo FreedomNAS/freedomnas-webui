@@ -192,7 +192,7 @@ def test_an_ordinary_user_joins_no_admin_group(client, engine, config):
     assert create.argv == ["useradd", "-m", "-s", "/bin/bash", "-G", "users", "mario"]
 
 
-@pytest.mark.parametrize("group", ["docker", "libvirt"])
+@pytest.mark.parametrize("group", ["docker", "kvm"])
 def test_an_ordinary_user_cannot_join_a_group_that_gives_roots_power(client, engine, config, group):
     engine.outputs[("users", "group_exists")] = lambda group, **_: f"{group}:x:970:\n"
     r = client.post("/api/users/", {"username": "mario", "password": "a long password",
@@ -208,14 +208,14 @@ def test_groups_must_be_a_list_of_names(client, engine):
     assert (r.status, engine.called("users", "create")) == (422, [])
 
 
-def test_an_administrator_loses_docker_and_libvirt_with_the_role(client, engine, config):
+def test_an_administrator_loses_docker_and_kvm_with_the_role(client, engine, config):
     engine.outputs[("users", "group_exists")] = lambda group, **_: f"{group}:x:970:\n"
     config.add_user({"username": "admin", "groups": [], "admin": True})
     config.add_user({"username": "carla", "groups": [], "admin": True})
-    engine.outputs[("users", "list_groups")] = "carla sudo docker libvirt"
+    engine.outputs[("users", "list_groups")] = "carla sudo docker kvm"
     assert client.post("/api/users/carla/admin", {"admin": False}).status == 200
     removed = [c.argv[-1] for c in engine.called("users", "remove_from_group")]
-    assert sorted(removed) == ["docker", "libvirt", "sudo"]
+    assert sorted(removed) == ["docker", "kvm", "sudo"]
 
 
 def test_an_existing_user_is_made_an_administrator(client, engine, config):

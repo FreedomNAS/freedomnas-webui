@@ -136,7 +136,7 @@ async def create_user(body: dict, username: str = Depends(authenticate)):
 
 def _reserved_groups_refused(engine, groups) -> Optional[JSONResponse]:
     """
-    The groups administrators get (docker, libvirt: each gives root's power)
+    The groups administrators get (docker, kvm: each gives root's power)
     come only with the administrators' group, never on their own.
     """
     if not isinstance(groups, list) or not all(isinstance(g, str) for g in groups):
