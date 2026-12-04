@@ -8,7 +8,7 @@ include /usr/share/dpkg/pkg-info.mk
 override_dh_install:
 	dh_install
 	mkdir -p debian/freedomnas-webui/usr/lib/freedomnas/webui
-	cp -r api frontend websocket \
+	cp -r api cli frontend websocket \
 		debian/freedomnas-webui/usr/lib/freedomnas/webui/
 	echo $(DEB_VERSION_UPSTREAM) > debian/freedomnas-webui/usr/lib/freedomnas/webui/VERSION
 	# firstboot.sh and supervisor.sh are shared verbatim with the image
@@ -19,3 +19,6 @@ override_dh_install:
 		debian/freedomnas-webui/usr/lib/freedomnas/webui/bin/firstboot.sh
 	ln -sf ../../profiles/assets/supervisor.sh \
 		debian/freedomnas-webui/usr/lib/freedomnas/webui/bin/supervisor.sh
+	install -m 755 bin/fnas-cli debian/freedomnas-webui/usr/lib/freedomnas/webui/bin/fnas-cli
+	mkdir -p debian/freedomnas-webui/usr/bin
+	ln -sf ../lib/freedomnas/webui/bin/fnas-cli debian/freedomnas-webui/usr/bin/fnas-cli

@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""fnas-cli launcher: installed as a link in the system's bin directory, pointing here."""
+
+import os
+import sys
+from pathlib import Path
+
+WEBUI = Path(__file__).resolve().parent.parent
+for place in (WEBUI.parent / "core", WEBUI):
+    if place.is_dir() and str(place) not in sys.path:
+        sys.path.insert(0, str(place))
+
+try:
+    from cli.__main__ import main
+except Exception as exc:
+    print(f"fnas-cli cannot start ({exc}): opening /bin/sh", file=sys.stderr)
+    os.execv("/bin/sh", ["sh" if sys.argv[1:] else "-sh", *sys.argv[1:]])
+
+sys.exit(main())

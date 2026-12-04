@@ -40,6 +40,7 @@ from api.routes.system import timezone_problem
 from api.routes.users import (
     MIN_PASSWORD_LENGTH,
     account_ids,
+    apply_login_shell,
     _credentials_problem,
     _delete_samba_user,
     _set_password,
@@ -123,6 +124,7 @@ def _set_up_admin(engine, config, admin: dict, login: str) -> str:
                        shell="/bin/bash", uid="", gid="")
     _set_password(engine, name, password)
     config.add_user(_as_admin(config, name, sudo_group))
+    apply_login_shell(engine, name, True)
     if name != login and login != "root":
         if admin.get("remove_default"):
             _delete_samba_user(engine, login)
@@ -131,6 +133,7 @@ def _set_up_admin(engine, config, admin: dict, login: str) -> str:
         else:
             _set_password(engine, login, password)
             config.add_user(_as_admin(config, login, sudo_group))
+            apply_login_shell(engine, login, True)
     return name
 
 

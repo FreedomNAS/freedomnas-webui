@@ -14,6 +14,7 @@ same password goes into its own database too, so the account can open
 shares.
 """
 
+import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends
@@ -22,10 +23,11 @@ from fastapi.responses import JSONResponse
 from freedomnas.engine import CommandExecutionError, CommandTranslationError
 from freedomnas.config import ConfigurationException
 from freedomnas.package_manager import admin_groups_present
-from freedomnas import groupshares
+from freedomnas import groupshares, loginshell
 from api.deps import authenticate, get_config, get_engine
 
 router = APIRouter()
+logger = logging.getLogger("freedomnas.webui.users")
 
 
 MIN_PASSWORD_LENGTH = 8
@@ -187,6 +189,15 @@ def create_account(engine, config, new_user: str, password: str, groups=(),
     except (CommandExecutionError, CommandTranslationError, ConfigurationException):
         _undo_create(engine, new_user)
         raise
+    apply_login_shell(engine, new_user, engine.get_profile_value("users", "sudo_group") in groups)
+
+
+def apply_login_shell(engine, target: str, admin: bool, cli: bool = True) -> None:
+    """fnas-cli for an administrator, the edition's shell back for one who no longer is."""
+    try:
+        loginshell.ensure(engine, target, admin, cli)
+    except (CommandExecutionError, CommandTranslationError) as exc:
+        logger.warning("Could not set the login shell of %s: %s", target, exc)
 
 
 def set_temporary_password(engine, config, username: str, password: str) -> None:
@@ -314,6 +325,7 @@ async def set_user_admin(target: str, body: dict, username: str = Depends(authen
                          "groups": [g for g in user.get("groups") or [] if g not in groups]})
     except (CommandExecutionError, CommandTranslationError, ConfigurationException) as exc:
         return JSONResponse(status_code=500, content={"detail": str(exc)})
+    apply_login_shell(engine, target, want, user.get("cli", True) is not False)
     return {"username": target, "admin": want}
 
 

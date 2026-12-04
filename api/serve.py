@@ -9,7 +9,12 @@ https:// on the same host, port and path, with a short page linking there for
 clients that do not follow redirects. Without a certificate uvicorn serves
 plain HTTP as it always did.
 
-    python3 -m api.serve --host 0.0.0.0 --port 8080 [--ssl-certfile C --ssl-keyfile K]
+Beside the port, the same app answers on a Unix socket in the edition's run
+directory, for fnas-cli. There no password is asked: the kernel says which
+account opened the connection, and that account's rights are checked as if
+it had signed in.
+
+    python3 -m api.serve --host 0.0.0.0 --port 8080 [--ssl-certfile C --ssl-keyfile K] [--socket PATH]
 """
 
 from __future__ import annotations
@@ -18,12 +23,21 @@ import argparse
 import asyncio
 import functools
 import html
+import logging
+import os
 import re
 import socket
+import struct
+from pathlib import Path
 from typing import Optional
 
 import uvicorn
 
+from cli.client import SOCKET_NAME
+
+logger = logging.getLogger("freedomnas.webui.serve")
+
+PEER_UID = "freedomnas.peer_uid"
 TLS_HANDSHAKE = 0x16
 PEEK_TIMEOUT = 10.0
 REQUEST_LIMIT = 8192
@@ -151,25 +165,110 @@ async def _split_create_server(loop, protocol_factory, *args, sock=None, ssl=Non
     return SplitServer(loop, protocol_factory, sock, ssl, backlog)
 
 
+def peer_uid(sock) -> Optional[int]:
+    """The uid of the process at the other end of a Unix socket, as the kernel recorded it."""
+    if hasattr(socket, "SO_PEERCRED"):
+        data = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        return struct.unpack("3i", data)[1]
+    if hasattr(socket, "LOCAL_PEERCRED"):
+        data = sock.getsockopt(getattr(socket, "SOL_LOCAL", 0), socket.LOCAL_PEERCRED, 256)
+        return struct.unpack_from("2I", data)[1]
+    return None
+
+
+class PeerApp:
+    """The app, with the uid of the connection's owner in every request's scope."""
+
+    def __init__(self, app, uid: int):
+        self.app = app
+        self.uid = uid
+
+    async def __call__(self, scope, receive, send):
+        scope[PEER_UID] = self.uid
+        await self.app(scope, receive, send)
+
+
+def _local_protocol(protocol_factory):
+    protocol = protocol_factory()
+    made = protocol.connection_made
+
+    def connection_made(transport):
+        made(transport)
+        try:
+            uid = peer_uid(transport.get_extra_info("socket"))
+        except (OSError, struct.error):
+            uid = None
+        if uid is not None and hasattr(protocol, "app"):
+            protocol.app = PeerApp(protocol.app, uid)
+
+    protocol.connection_made = connection_made
+    return protocol
+
+
+def install(loop, tls: bool) -> None:
+    """
+    Route each listener uvicorn opens: the Unix socket gets the peer's uid,
+    the port gets the https/http split when there is a certificate.
+    """
+    tcp, unix = loop.create_server, loop.create_unix_server
+
+    async def create_server(protocol_factory, *args, sock=None, ssl=None, backlog=2048, **kwargs):
+        if sock is not None and sock.family == socket.AF_UNIX:
+            return await unix(functools.partial(_local_protocol, protocol_factory), sock=sock, backlog=backlog)
+        if tls:
+            return SplitServer(loop, protocol_factory, sock, ssl, backlog)
+        return await tcp(protocol_factory, *args, sock=sock, ssl=ssl, backlog=backlog, **kwargs)
+
+    loop.create_server = create_server
+
+
+def local_socket(path: Path) -> socket.socket:
+    """A listening place for fnas-cli: anyone may connect, the uid decides what they may do."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        pass
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.bind(str(path))
+    os.chmod(path, 0o666)
+    return sock
+
+
+def _socket_path(given: Optional[str]) -> Optional[Path]:
+    if given:
+        return Path(given)
+    try:
+        from freedomnas import paths
+        return paths.run_dir() / SOCKET_NAME
+    except Exception as exc:
+        logger.warning("No local socket for fnas-cli: %s", exc)
+        return None
+
+
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="api.serve")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--ssl-certfile")
     parser.add_argument("--ssl-keyfile")
+    parser.add_argument("--socket", help="Unix socket for fnas-cli (default: <run_dir>/api.sock)")
     args = parser.parse_args(argv)
-    if not (args.ssl_certfile and args.ssl_keyfile):
-        uvicorn.run("api.main:app", host=args.host, port=args.port)
-        return
-    config = uvicorn.Config("api.main:app", host=args.host, port=args.port, loop="asyncio",
-                            ssl_certfile=args.ssl_certfile, ssl_keyfile=args.ssl_keyfile)
+    tls = bool(args.ssl_certfile and args.ssl_keyfile)
+    options = {"ssl_certfile": args.ssl_certfile, "ssl_keyfile": args.ssl_keyfile} if tls else {}
+    config = uvicorn.Config("api.main:app", host=args.host, port=args.port, loop="asyncio", **options)
     server = uvicorn.Server(config)
-    sock = config.bind_socket()
+    sockets = [config.bind_socket()]
+    path = _socket_path(args.socket)
+    if path:
+        try:
+            sockets.append(local_socket(path))
+        except OSError as exc:
+            logger.warning("No local socket for fnas-cli at %s: %s", path, exc)
 
     async def serve() -> None:
-        loop = asyncio.get_running_loop()
-        loop.create_server = functools.partial(_split_create_server, loop)
-        await server.serve(sockets=[sock])
+        install(asyncio.get_running_loop(), tls)
+        await server.serve(sockets=sockets)
 
     asyncio.run(serve())
 

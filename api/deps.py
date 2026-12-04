@@ -8,6 +8,7 @@ by instantiating them directly (spec §7.4).
 import base64
 import binascii
 import logging
+import pwd
 import threading
 import time
 from typing import Optional
@@ -22,6 +23,7 @@ from freedomnas.engine import (
     get_engine as _get_engine,
 )
 from freedomnas.config import ConfigurationManager
+from api.serve import PEER_UID
 from freedomnas import shadow
 
 logger = logging.getLogger("freedomnas.webui.auth")
@@ -218,11 +220,28 @@ def _signed_in(request: Request) -> tuple:
     return username, password
 
 
+def local_account(request: Request) -> Optional[str]:
+    """
+    The account behind a connection to the local socket (fnas-cli), named by
+    the kernel rather than by a password; None for every other connection.
+    """
+    uid = request.scope.get(PEER_UID)
+    if not isinstance(uid, int):
+        return None
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        raise _unauthorized("Unknown local account")
+
+
 def authenticate_account(request: Request) -> str:
     """
     Verify credentials via PAM, for what every account may see and do for
     itself.
     """
+    local = local_account(request)
+    if local:
+        return local
     username, password = _signed_in(request)
     _samba_account(username, password)
     return username
@@ -235,11 +254,13 @@ def authenticate(request: Request) -> str:
     401 as in _signed_in(), 403 when the credentials are right but the
     account is not in the edition's admin group.
     """
-    username, password = _signed_in(request)
+    local = local_account(request)
+    username, password = (local, None) if local else _signed_in(request)
     if not is_administrator(username):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This account is not an administrator",
         )
-    _samba_account(username, password)
+    if password is not None:
+        _samba_account(username, password)
     return username

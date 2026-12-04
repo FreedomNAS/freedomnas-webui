@@ -78,6 +78,7 @@ import uvicorn  # noqa: E402
 
 import api.deps as deps  # noqa: E402
 import api.main as main  # noqa: E402
+import api.serve as serve  # noqa: E402
 import api.routes.updates as updates_routes  # noqa: E402
 from freedomnas import keymgmt  # noqa: E402
 from freedomnas.config import ConfigurationManager  # noqa: E402
@@ -233,6 +234,28 @@ def server():
         assert time.monotonic() < deadline, "uvicorn did not start"
         time.sleep(0.02)
     yield f"127.0.0.1:{port}"
+    served.should_exit = True
+    thread.join(timeout=5)
+
+
+@pytest.fixture(scope="session")
+def local_socket(tmp_path_factory):
+    """The same app on a Unix socket, the way fnas-cli reaches it."""
+    path = tmp_path_factory.mktemp("run") / "api.sock"
+    sock = serve.local_socket(path)
+    served = uvicorn.Server(uvicorn.Config(main.app, lifespan="off", log_level="warning", loop="asyncio"))
+
+    async def run():
+        serve.install(asyncio.get_running_loop(), tls=False)
+        await served.serve(sockets=[sock])
+
+    thread = threading.Thread(target=lambda: asyncio.run(run()), daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not served.started:
+        assert time.monotonic() < deadline, "uvicorn did not start on the socket"
+        time.sleep(0.02)
+    yield path
     served.should_exit = True
     thread.join(timeout=5)
 
