@@ -79,6 +79,7 @@ from freedomnas import delegation, monitoring
 from freedomnas import keymgmt
 from freedomnas.keymgmt import PoolProvisioner, KeyManagementError
 from api.deps import authenticate, get_config, get_engine
+from api.cli_hints import cli
 from api.routes.shares import (
     add_nfs_share, add_smb_share, move_share, nfs_share_problem, remove_share, shares_under,
 )
@@ -89,7 +90,19 @@ logger = logging.getLogger("freedomnas.webui.storage")
 router = APIRouter()
 
 
-@router.get("/pools")
+@router.get("/pools", openapi_extra=cli(
+    alias="pool list",
+    summary="ZFS pools with size, use and health",
+    rows="pools",
+    columns=[
+        ["name", "name", "words"],
+        ["health", "health", "words"],
+        ["size", "size", "size"],
+        ["used", "used", "size"],
+        ["free", "free", "size"],
+        ["used", "used_pct", "percent"],
+    ],
+))
 async def list_pools(username: str = Depends(authenticate)):
     engine = get_engine()
     try:
@@ -149,7 +162,19 @@ def _bytes(value: str):
         return value
 
 
-@router.get("/datasets")
+@router.get("/datasets", openapi_extra=cli(
+    alias="dataset list",
+    summary="Datasets, all of them or under one pool or dataset",
+    rows="datasets",
+    filter="name",
+    columns=[
+        ["name", "name", "words"],
+        ["used", "used", "size"],
+        ["avail", "avail", "size"],
+        ["refer", "refer", "size"],
+        ["mountpoint", "mountpoint", "words"],
+    ],
+))
 async def list_datasets(username: str = Depends(authenticate)):
     engine = get_engine()
     try:
@@ -340,7 +365,13 @@ async def destroy_dataset(dataset: str, confirm: str = "", recursive: bool = Fal
     return {"dataset": dataset, "removed_shares": removed, "warnings": warnings}
 
 
-@router.get("/snapshots")
+@router.get("/snapshots", openapi_extra=cli(
+    alias="snapshot list",
+    summary="Snapshots, all of them or of one pool or dataset",
+    rows="snapshots",
+    filter="dataset",
+    columns=[["name", "name", "words"], ["created", "creation", "when"], ["used", "used", "size"]],
+))
 async def list_snapshots(username: str = Depends(authenticate)):
     engine = get_engine()
     try:
@@ -1093,7 +1124,7 @@ def _remove_pool(engine, config, pool: str, action: str, remove_shares: bool) ->
     return {**result, "removed_shares": removed, "warnings": warnings}
 
 
-@router.post("/pools/{pool_name}/export")
+@router.post("/pools/{pool_name}/export", openapi_extra=cli(confirm=True))
 async def export_pool(pool_name: str, body: dict, username: str = Depends(authenticate)):
     engine, config = get_engine(), get_config()
     try:
@@ -1164,7 +1195,30 @@ MAINTENANCE = {
 }
 
 
-@router.get("/pools/{pool_name}/status")
+@router.get("/pools/{pool_name}/status", openapi_extra=cli(
+    alias="pool status",
+    summary="One pool's state, scrub or resilver, and its devices with their errors",
+    pairs=[
+        ["pool", "name", "words"],
+        ["state", "state", "words"],
+        ["status", "status", "words"],
+        ["action", "action", "words"],
+        ["scan", "scan.function", "words"],
+        ["scan state", "scan.state", "words"],
+        ["scan done", "scan.percent", "percent"],
+        ["scan errors", "scan.errors", "words"],
+        ["errors", "error_count", "words"],
+    ],
+    rows="groups",
+    tree={"children": ["vdevs", "children"], "label": ["role", "name"]},
+    columns=[
+        ["device", "_label", "words"],
+        ["state", "state", "words"],
+        ["read", "read_errors", "words"],
+        ["write", "write_errors", "words"],
+        ["cksum", "checksum_errors", "words"],
+    ],
+))
 async def pool_status(pool_name: str, username: str = Depends(authenticate)):
     engine = get_engine()
     try:

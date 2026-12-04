@@ -21,6 +21,7 @@ from freedomnas.config import ConfigurationException
 from freedomnas import datasets as zfs_datasets
 from freedomnas import groupshares
 from api.deps import authenticate, get_config, get_engine
+from api.cli_hints import cli
 
 router = APIRouter()
 
@@ -68,7 +69,18 @@ def _smb_preflight(engine) -> bool:
         return False
 
 
-@router.get("/smb")
+@router.get("/smb", openapi_extra=cli(
+    alias="smb list",
+    summary="SMB shares",
+    rows="shares",
+    columns=[
+        ["name", "name", "words"],
+        ["path", "path", "words"],
+        ["owner", "owner", "words"],
+        ["group", "group", "words"],
+        ["members", "members", "words"],
+    ],
+))
 async def list_smb(username: str = Depends(authenticate)):
     config = get_config()
     return {"shares": [
@@ -216,7 +228,17 @@ def _export_field_problem(name: str, value: str):
         return f"{name} must be a single word with no spaces or control characters"
     return None
 
-@router.get("/nfs")
+@router.get("/nfs", openapi_extra=cli(
+    alias="nfs list",
+    summary="NFS exports",
+    rows="shares",
+    columns=[
+        ["name", "name", "words"],
+        ["path", "path", "words"],
+        ["hosts", "allowed_hosts", "words"],
+        ["options", "options", "words"],
+    ],
+))
 async def list_nfs(username: str = Depends(authenticate)):
     config = get_config()
     return {"shares": config.get_nfs_shares()}

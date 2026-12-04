@@ -51,6 +51,7 @@ from freedomnas.reconcile import ReconciliationEngine
 from freedomnas import bootenv, bootstate, orchestrator, paths, replication, shadow, tls
 from api import restart
 from api.deps import authenticate, get_config, get_engine
+from api.cli_hints import HIDDEN, cli
 from api.routes import plugins
 from websocket import terminal
 
@@ -90,13 +91,23 @@ def _firmware(engine):
     return out.strip() or None
 
 
-@router.get("/status")
+@router.get("/status", openapi_extra=HIDDEN)
 async def status():
     """Health check — always accessible, no auth required."""
     return {"status": "ok"}
 
 
-@router.get("/info")
+@router.get("/info", openapi_extra=cli(
+    pairs=[
+        ["hostname", "hostname", "words"],
+        ["edition", "edition", "words"],
+        ["version", "version", "words"],
+        ["init system", "init_system", "words"],
+        ["firmware", "firmware", "words"],
+        ["timezone", "timezone", "words"],
+        ["up since", "uptime_since", "words"],
+    ],
+))
 async def info(username: str = Depends(authenticate)):
     engine = get_engine()
     config = get_config()
@@ -143,7 +154,11 @@ def _read_health() -> dict:
             "monitor": {"running": age is not None and age <= HEALTH_STALE, "updated_at": updated}}
 
 
-@router.get("/health")
+@router.get("/health", openapi_extra=cli(
+    pairs=[["monitoring running", "monitor.running", "flag"], ["last check", "monitor.updated_at", "words"]],
+    rows="modules",
+    columns=[["module", "id", "words"], ["state", "state", "words"], ["detail", "detail", "words"]],
+))
 async def health(username: str = Depends(authenticate)):
     return _read_health()
 
@@ -225,7 +240,7 @@ async def set_timezone(body: dict, username: str = Depends(authenticate)):
     return {"timezone": timezone}
 
 
-@router.get("/boot")
+@router.get("/boot", openapi_extra=cli(alias="system boot", summary="Boot state and automatic rollback"))
 async def boot_status(username: str = Depends(authenticate)):
     return bootstate.summary(get_engine(), get_config())
 
@@ -348,7 +363,7 @@ async def certificate(username: str = Depends(authenticate)):
         return JSONResponse(status_code=404, content={"detail": f"No certificate: {exc}"})
 
 
-@router.post("/reboot")
+@router.post("/reboot", openapi_extra=cli(confirm=True))
 async def reboot(username: str = Depends(authenticate)):
     engine = get_engine()
     try:
@@ -358,7 +373,7 @@ async def reboot(username: str = Depends(authenticate)):
     return {"detail": "Rebooting"}
 
 
-@router.post("/shutdown")
+@router.post("/shutdown", openapi_extra=cli(confirm=True))
 async def shutdown(username: str = Depends(authenticate)):
     engine = get_engine()
     try:
@@ -389,7 +404,7 @@ async def export_config(username: str = Depends(authenticate)):
     )
 
 
-@router.post("/config")
+@router.post("/config", openapi_extra=cli(confirm=True))
 async def import_config(request: Request, username: str = Depends(authenticate)):
     raw = (await request.body()).decode("utf-8", errors="replace")
     try:

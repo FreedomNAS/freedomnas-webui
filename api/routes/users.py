@@ -25,6 +25,7 @@ from freedomnas.config import ConfigurationException
 from freedomnas.package_manager import admin_groups_present
 from freedomnas import groupshares, loginshell
 from api.deps import authenticate, get_config, get_engine
+from api.cli_hints import cli
 
 router = APIRouter()
 logger = logging.getLogger("freedomnas.webui.users")
@@ -90,7 +91,17 @@ def _delete_samba_user(engine, target: str) -> None:
         engine.execute("samba", "delete_user", username=target, check=False)
 
 
-@router.get("/")
+@router.get("/", openapi_extra=cli(
+    alias="user list",
+    summary="The accounts FreedomNAS manages",
+    rows="users",
+    columns=[
+        ["user", "username", "words"],
+        ["admin", "admin", "flag"],
+        ["uid", "uid", "words"],
+        ["groups", "groups", "words"],
+    ],
+))
 async def list_users(username: str = Depends(authenticate)):
     config, engine = get_config(), get_engine()
     sudo_group = engine.get_profile_value("users", "sudo_group")

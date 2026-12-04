@@ -35,11 +35,22 @@ from freedomnas.engine import CommandExecutionError, CommandTranslationError
 from freedomnas.config import ConfigurationException
 from freedomnas import netconfig, netnames, wireguard
 from api.deps import authenticate, get_config, get_engine
+from api.cli_hints import cli
 
 router = APIRouter()
 
 
-@router.get("/interfaces")
+@router.get("/interfaces", openapi_extra=cli(
+    alias="network list",
+    summary="Network interfaces with their state and addresses",
+    rows="interfaces",
+    columns=[
+        ["interface", "ifname", "words"],
+        ["state", "operstate", "words"],
+        ["mac", "address", "words"],
+        ["addresses", "addr_info", "addresses"],
+    ],
+))
 async def list_interfaces(username: str = Depends(authenticate)):
     engine = get_engine()
     os_info = engine.get_os_info()

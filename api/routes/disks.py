@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 
 from freedomnas.engine import CommandExecutionError, CommandTranslationError
 from api.deps import authenticate, get_engine
+from api.cli_hints import cli
 
 logger = logging.getLogger("freedomnas.webui.disks")
 
@@ -218,7 +219,20 @@ def summarize(path: str, data, pools: list) -> dict:
     return disk
 
 
-@router.get("/")
+@router.get("/", openapi_extra=cli(
+    alias="disk list",
+    summary="Disks and their SMART health",
+    rows="disks",
+    columns=[
+        ["disk", "name", "words"],
+        ["model", "model", "words"],
+        ["serial", "serial", "words"],
+        ["size", "size", "size"],
+        ["health", "health", "words"],
+        ["temp", "temperature", "words"],
+        ["pools", "pools", "words"],
+    ],
+))
 async def list_disks(username: str = Depends(authenticate)):
     engine = get_engine()
     paths = scan_disks(engine)

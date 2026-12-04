@@ -85,6 +85,16 @@ def test_initialize_sets_up_the_system_and_marks_it(admin, engine, fresh_config,
     assert admin.activated == [("rpool", fresh_config.config_path.parent)]
 
 
+def test_the_wizards_administrators_get_fnas_cli(admin, engine, fresh_config, monkeypatch):
+    import api.routes.users as users_routes
+    calls = []
+    monkeypatch.setattr(users_routes.loginshell, "ensure",
+                        lambda engine, name, is_admin, cli=True: calls.append((name, is_admin)))
+    r = admin.post("/api/setup/initialize", body(admin={"username": "sarah", "password": NEW_PASSWORD}))
+    assert r.status == 200
+    assert calls == [("sarah", True), ("admin", True)]
+
+
 def test_a_new_name_keeps_the_old_account_with_the_new_password(admin, engine, fresh_config):
     r = admin.post("/api/setup/initialize", body(admin={"username": "sarah", "password": NEW_PASSWORD}))
     assert r.status == 200 and r.body["admin"] == "sarah"

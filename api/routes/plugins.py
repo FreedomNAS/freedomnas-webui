@@ -34,6 +34,7 @@ from freedomnas.engine import CommandExecutionError, CommandTranslationError
 from freedomnas.package_manager import module_package_entries
 from api import restart
 from api.deps import authenticate, get_engine
+from api.cli_hints import cli
 from api import module_discovery
 from api.module_discovery import _default_modules_dir
 
@@ -173,7 +174,18 @@ def _command(engine, action: str, **kwargs):
     return command
 
 
-@router.get("/")
+@router.get("/", openapi_extra=cli(
+    alias="module list",
+    summary="Installed and available modules",
+    rows="modules",
+    columns=[
+        ["module", "id", "words"],
+        ["installed", "installed", "words"],
+        ["available", "available", "words"],
+        ["loaded", "loaded", "flag"],
+        ["description", "description", "words"],
+    ],
+))
 async def plugins(username: str = Depends(authenticate)):
     engine = get_engine()
     try:

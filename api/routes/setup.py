@@ -35,6 +35,7 @@ from freedomnas.config import ConfigurationException, normalize_user
 from freedomnas import shadow, usershares
 from freedomnas.package_manager import admin_groups_present
 from api.deps import _basic_credentials, authenticate, get_config, get_engine
+from api.cli_hints import HIDDEN
 from api.routes import storage
 from api.routes.system import timezone_problem
 from api.routes.users import (
@@ -149,7 +150,7 @@ def _restoring(config) -> bool:
     return config.is_initialized() and config.setup_pending()
 
 
-@router.get("/status")
+@router.get("/status", openapi_extra=HIDDEN)
 async def setup_status():
     config = get_config()
     return {
@@ -161,12 +162,12 @@ async def setup_status():
     }
 
 
-@router.get("/whoami")
+@router.get("/whoami", openapi_extra=HIDDEN)
 async def whoami(username: str = Depends(authenticate)):
     return {"username": username}
 
 
-@router.get("/restored")
+@router.get("/restored", openapi_extra=HIDDEN)
 async def setup_restored(username: str = Depends(authenticate)):
     config = get_config()
     if not _restoring(config):
@@ -189,12 +190,12 @@ async def setup_restored(username: str = Depends(authenticate)):
     }
 
 
-@router.get("/devices")
+@router.get("/devices", openapi_extra=HIDDEN)
 async def setup_devices(username: str = Depends(authenticate)):
     return await storage.list_devices(username=username)
 
 
-@router.get("/pools")
+@router.get("/pools", openapi_extra=HIDDEN)
 async def setup_pools(username: str = Depends(authenticate)):
     listed = await storage.list_pools(username=username)
     if isinstance(listed, JSONResponse):
@@ -206,7 +207,7 @@ async def setup_pools(username: str = Depends(authenticate)):
     return {**listed, "system_pool": root.strip().split("/", 1)[0] or None}
 
 
-@router.post("/initialize")
+@router.post("/initialize", openapi_extra=HIDDEN)
 async def initialize(body: dict, request: Request, username: str = Depends(authenticate)):
     engine = get_engine()
     config = get_config()

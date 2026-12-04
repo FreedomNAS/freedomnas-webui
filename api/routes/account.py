@@ -26,6 +26,7 @@ from freedomnas.engine import CommandExecutionError, CommandTranslationError
 from freedomnas.config import ConfigurationException
 from freedomnas.module_loader import ModuleLoader, ModuleLoaderException
 from api.deps import authenticate_account, check_password, get_config, get_engine, is_administrator
+from api.cli_hints import cli
 from api.routes.users import password_problem, set_own_password
 
 logger = logging.getLogger("freedomnas.webui.account")
@@ -100,7 +101,17 @@ def _links() -> list:
                   key=lambda link: str(link.get("title") or link["name"]).lower())
 
 
-@router.get("/me")
+@router.get("/me", openapi_extra=cli(
+    alias=["user me", "whoami"],
+    summary="The account you are logged in as",
+    pairs=[
+        ["user", "username", "words"],
+        ["administrator", "admin", "flag"],
+        ["groups", "groups", "words"],
+        ["host", "hostname", "words"],
+        ["edition", "edition", "words"],
+    ],
+))
 async def me(username: str = Depends(authenticate_account)):
     engine, config = get_engine(), get_config()
     groups = _groups(engine, username)

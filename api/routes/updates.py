@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse
 from freedomnas.engine import CommandExecutionError, CommandTranslationError
 from freedomnas.config import ConfigurationException
 from api.deps import authenticate, get_config, get_engine
+from api.cli_hints import cli
 
 router = APIRouter()
 
@@ -67,7 +68,17 @@ def _is_stale() -> bool:
     return datetime.now() - checked > CACHE_TTL
 
 
-@router.get("/status")
+@router.get("/status", openapi_extra=cli(
+    alias="update status",
+    summary="Pending updates",
+    pairs=[
+        ["pending updates", "pending_updates", "words"],
+        ["checked at", "checked_at", "words"],
+        ["checking now", "refreshing", "flag"],
+        ["error", "error", "words"],
+        ["snapshot before updating", "auto_snapshot", "flag"],
+    ],
+))
 async def update_status(username: str = Depends(authenticate)):
     global _refresh
     config = get_config()

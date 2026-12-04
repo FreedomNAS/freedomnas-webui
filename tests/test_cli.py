@@ -10,7 +10,7 @@ import pytest
 import api.deps as deps
 import api.serve as serve
 from cli import __main__ as cli_main
-from cli import commands, shell
+from cli import shell
 from cli.client import ApiError, Client
 from conftest import ACCOUNTS
 
@@ -105,66 +105,6 @@ def test_no_webui_is_an_error_not_a_crash(tmp_path, capsys):
     assert "not answering" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("words, message", [
-    (["frobnicate"], "unknown command"),
-    (["pool"], "say what to do"),
-    (["pool", "explode"], "no command explode"),
-    (["pool", "status"], "usage: pool status POOL"),
-    (["pool", "list", "extra"], "unexpected argument"),
-])
-def test_usage_mistakes_exit_2(words, message, capsys):
-    assert cli_main.run_one(Client("/nonexistent"), words) == 2
-    assert message in capsys.readouterr().err
-
-
-class FakeClient:
-    def __init__(self, answers):
-        self.answers = answers
-
-    def get(self, url):
-        return self.answers[url]
-
-
-def test_pool_list_shows_sizes_for_people():
-    client = FakeClient({"/api/storage/pools": {"pools": [
-        {"name": "tank", "health": "ONLINE", "size": 4 * 1024 ** 4, "used": 1024 ** 4, "free": 3 * 1024 ** 4,
-         "used_pct": 25}]}})
-    out = commands.execute(client, ["pool", "list"]).splitlines()
-    assert out[1].split() == ["tank", "ONLINE", "4.0T", "1.0T", "3.0T", "25%"]
-
-
-def test_pool_status_shows_the_device_tree():
-    client = FakeClient({"/api/storage/pools/tank/status": {
-        "name": "tank", "state": "ONLINE", "status": "", "action": "", "error_count": 0,
-        "scan": {"function": "SCRUB", "state": "FINISHED", "errors": 0},
-        "groups": [{"role": "", "vdevs": [{"name": "mirror-0", "state": "ONLINE", "read_errors": 0,
-                                           "write_errors": 0, "checksum_errors": 0, "children": [
-            {"name": "sda", "state": "ONLINE", "read_errors": 0, "write_errors": 0, "checksum_errors": 2,
-             "children": []}]}]}]}})
-    out = commands.execute(client, ["pool", "status", "tank"])
-    assert "scrub finished" in out
-    assert "    sda" in out and out.splitlines()[-1].split() == ["sda", "ONLINE", "0", "0", "2"]
-
-
-def test_datasets_and_snapshots_can_be_narrowed_to_one_tree():
-    client = FakeClient({
-        "/api/storage/datasets": {"datasets": [{"name": n} for n in ("tank", "tank/a", "tank/ab", "rpool")]},
-        "/api/storage/snapshots": {"snapshots": [
-            {"name": "tank/a@1", "dataset": "tank/a"}, {"name": "tank/ab@1", "dataset": "tank/ab"}]},
-    })
-    shown = commands.execute(client, ["dataset", "list", "tank/a"]).splitlines()[1:]
-    assert [line.split()[0] for line in shown] == ["tank/a"]
-    shown = commands.execute(client, ["snapshot", "list", "tank/a"]).splitlines()[1:]
-    assert [line.split()[0] for line in shown] == ["tank/a@1"]
-
-
-def test_help_lists_every_command_and_the_way_out():
-    text = commands.help_text()
-    for command in commands.COMMANDS:
-        assert f"{command.section} {command.name}" in text
-    assert "!shell" in text and "exit" in text
-
-
 class Recorder:
     def __init__(self):
         self.calls = []
@@ -199,7 +139,7 @@ def test_one_command_from_the_shell_runs_without_the_prompt(monkeypatch, capsys)
     monkeypatch.setattr(cli_main, "socket_path", lambda engine=None: "/nonexistent")
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     assert cli_main.main(["fnas-cli", "help"]) == 0
-    assert "pool list" in capsys.readouterr().out
+    assert "!shell" in capsys.readouterr().out
 
 
 def test_bang_shell_opens_a_login_shell_and_comes_back(monkeypatch):
@@ -251,36 +191,3 @@ def test_the_shell_follows_the_administrator_role(client, engine, config, shells
     engine.outputs[("users", "list_groups")] = "carla sudo"
     assert client.post("/api/users/carla/admin", {"admin": False}).status == 200
     assert shells_set == [("carla", True, True), ("carla", False, False)]
-
-
-def test_network_list_shows_the_live_interfaces_with_their_saved_settings():
-    client = FakeClient({
-        "/api/network/interfaces": {"interfaces": [
-            {"ifname": "lo", "link_type": "loopback", "addr_info": [{"local": "127.0.0.1", "prefixlen": 8}]},
-            {"ifname": "fnas_lan1", "operstate": "UP", "address": "52:54:00:12:34:56", "addr_info": [
-                {"local": "10.0.2.15", "prefixlen": 24, "scope": "global"},
-                {"local": "fe80::1", "prefixlen": 64, "scope": "link"}]}]},
-        "/api/network/config": {"interfaces": {"fnas_lan1": {"method": "dhcp"}}},
-    })
-    out = commands.execute(client, ["network", "list"]).splitlines()
-    assert len(out) == 2
-    assert out[1].split() == ["fnas_lan1", "UP", "52:54:00:12:34:56", "10.0.2.15/24", "method=dhcp"]
-
-
-def test_freebsds_loopback_is_left_out_too():
-    client = FakeClient({
-        "/api/network/interfaces": {"interfaces": [
-            {"ifname": "lo0", "operstate": "UP", "address": "", "addr_info": [
-                {"family": "inet", "local": "127.0.0.1", "prefixlen": 8},
-                {"family": "inet6", "local": "fe80::1", "prefixlen": 64}]},
-            {"ifname": "fnas_lan1", "operstate": "UP", "address": "52:54:00:12:34:56", "addr_info": [
-                {"family": "inet6", "local": "fe80::5054:ff:fe12:3456%fnas_lan1", "prefixlen": 64}]}]},
-        "/api/network/config": {"interfaces": {}},
-    })
-    out = commands.execute(client, ["network", "list"]).splitlines()
-    assert [line.split()[0] for line in out[1:]] == ["fnas_lan1"]
-    assert out[1].split() == ["fnas_lan1", "UP", "52:54:00:12:34:56"]
-
-
-def test_true_and_false_read_as_yes_and_no():
-    assert commands.words(True) == "yes" and commands.words(False) == "no"

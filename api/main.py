@@ -131,14 +131,14 @@ _NOT_IMPLEMENTED = JSONResponse(
 )
 
 
-@app.api_route("/api/packages/", methods=["GET", "POST"])
-@app.api_route("/api/packages/{path:path}", methods=["GET", "POST", "DELETE"])
+@app.api_route("/api/packages/", methods=["GET", "POST"], include_in_schema=False)
+@app.api_route("/api/packages/{path:path}", methods=["GET", "POST", "DELETE"], include_in_schema=False)
 async def packages_placeholder(path: str = ""):
     return _NOT_IMPLEMENTED
 
 
-@app.api_route("/api/backup/", methods=["GET", "POST"])
-@app.api_route("/api/backup/{path:path}", methods=["GET", "POST", "DELETE"])
+@app.api_route("/api/backup/", methods=["GET", "POST"], include_in_schema=False)
+@app.api_route("/api/backup/{path:path}", methods=["GET", "POST", "DELETE"], include_in_schema=False)
 async def backup_placeholder(path: str = ""):
     return _NOT_IMPLEMENTED
 

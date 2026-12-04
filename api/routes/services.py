@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse
 from freedomnas.engine import CommandExecutionError, CommandTranslationError
 from freedomnas.config import ConfigurationException
 from api.deps import authenticate, get_config, get_engine
+from api.cli_hints import cli
 
 router = APIRouter()
 
@@ -74,7 +75,17 @@ def _list(engine) -> list:
         return list(pool.map(lambda n: _state(engine, n, roles), names))
 
 
-@router.get("/")
+@router.get("/", openapi_extra=cli(
+    alias="service list",
+    summary="Services, running or not, and whether they start at boot",
+    rows="services",
+    columns=[
+        ["service", "name", "words"],
+        ["running", "running", "flag"],
+        ["at boot", "enabled", "flag"],
+        ["role", "role", "words"],
+    ],
+))
 async def list_services(username: str = Depends(authenticate)):
     engine = get_engine()
     try:
@@ -84,7 +95,10 @@ async def list_services(username: str = Depends(authenticate)):
     return {"services": services}
 
 
-@router.post("/{name}/{action}")
+@router.post("/{name}/{action}", openapi_extra=cli(
+    alias="service",
+    summary="Start, stop, restart, enable or disable a service",
+))
 async def service_action(name: str, action: str, username: str = Depends(authenticate)):
     if action not in ACTIONS:
         return JSONResponse(status_code=404, content={"detail": f"No action {action}"})

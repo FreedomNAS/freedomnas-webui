@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from freedomnas import restoring
 from api import restart
 from api.deps import get_engine
+from api.cli_hints import HIDDEN
 
 router = APIRouter()
 
@@ -50,7 +51,7 @@ def state() -> str:
     return "restarting"
 
 
-@router.get("/progress")
+@router.get("/progress", openapi_extra=HIDDEN)
 async def progress():
     if state() == "restarting":
         return {"active": True, "restarting": True}
@@ -60,7 +61,7 @@ async def progress():
     return {"active": True, **data}
 
 
-@router.post("/continue")
+@router.post("/continue", openapi_extra=HIDDEN)
 async def go_on():
     if not restoring.clear(lock()):
         return JSONResponse(status_code=409, content={"detail": "The restore is still running"})
