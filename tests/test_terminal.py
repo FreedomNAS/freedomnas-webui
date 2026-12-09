@@ -94,7 +94,7 @@ def test_an_update_snapshots_every_pool_then_streams_topgrade(server, engine, co
     assert all(c.kwargs["snap_name"].startswith("pre-update-") for c in snapshots)
 
     assert launched == [["su", "-", "admin", "-c",
-                         "DEBIAN_FRONTEND=noninteractive topgrade --yes --no-self-update --config /etc/freedomnas/topgrade.toml"]]
+                         "DEBIAN_FRONTEND=noninteractive topgrade --yes --disable self_update --config /etc/freedomnas/topgrade.toml"]]
     lines = [(m["stream"], m["line"]) for m in messages if "line" in m]
     # Nobody went through /configure here, so the defaults are written first.
     assert lines[0][1].startswith("Wrote default configuration to ")
@@ -138,6 +138,22 @@ def test_a_missing_file_is_rewritten_from_the_saved_steps(server, engine, config
     assert 'only = ["system"]' in path.read_text()
     assert config.get("updates.topgrade.enabled_steps") == ["system"]
     assert any("saved configuration" in m.get("line", "") for m in messages)
+
+
+def test_a_file_topgrade_18_rejects_is_rewritten(server, engine, config, files, launched):
+    """
+    topgrade 18 dropped no_retry and skip_notify and refuses a whole file
+    that has them, falling back to every step it knows.
+    """
+    config.configure_topgrade(["system"])
+    path = files[("updates", "topgrade_config")]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('[misc]\nassume_yes = true\nno_retry = true\nskip_notify = true\nonly = ["system"]\n')
+    session(server, auth_frame("admin", ACCOUNTS["admin"][0]))
+    written = path.read_text()
+    assert "no_retry" not in written and "skip_notify" not in written
+    assert "ask_retry = false" in written and 'notify_end = "never"' in written
+    assert 'only = ["system"]' in written
 
 def test_no_snapshot_when_auto_snapshot_is_off(server, engine, config, launched):
     config.add_pool({"name": "tank"})

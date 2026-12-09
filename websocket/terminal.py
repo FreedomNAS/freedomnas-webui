@@ -66,6 +66,11 @@ async def _send(ws: WebSocket, stream: str, line: str) -> bool:
         return False
 
 
+def _keys_topgrade_18_removed(path: str) -> bool:
+    with open(path) as f:
+        return any(line.split("=")[0].strip() in ("no_retry", "skip_notify") for line in f)
+
+
 def _pools_to_snapshot(engine, config) -> list:
     """
     The pool the system runs from, then every recorded pool. The system
@@ -258,7 +263,7 @@ async def updates_terminal(websocket: WebSocket):
     # run every step it knows instead of the three this page offers.
     try:
         config_path = engine.get_profile_value("updates", "topgrade_config")
-        if not os.path.exists(config_path):
+        if not os.path.exists(config_path) or _keys_topgrade_18_removed(config_path):
             if config.is_topgrade_configured():
                 write_topgrade_config(engine, config.get("updates.topgrade.enabled_steps"))
                 await _send(websocket, "stdout", f"Wrote the saved configuration to {config_path}")

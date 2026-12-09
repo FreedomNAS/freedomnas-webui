@@ -49,8 +49,8 @@ def test_configure_writes_a_topgrade_file_it_accepts(client, engine, config, fil
     assert r.status == 200
     written = tomllib.loads(files[("updates", "topgrade_config")].read_text())
     assert written["misc"] == {
-        "assume_yes": True, "no_retry": True, "run_in_tmux": False,
-        "skip_notify": True, "only": ["system", "firmware"],
+        "assume_yes": True, "ask_retry": False, "run_in_tmux": False,
+        "notify_end": "never", "only": ["system", "firmware"],
     }
     assert config.is_topgrade_configured() is True
     assert config.get("updates.topgrade.auto_snapshot") is False

@@ -118,9 +118,9 @@ def write_topgrade_config(engine, enabled_steps: list) -> str:
     toml_content = (
         "[misc]\n"
         "assume_yes = true\n"
-        "no_retry = true\n"
+        "ask_retry = false\n"
         "run_in_tmux = false\n"
-        "skip_notify = true\n"
+        "notify_end = \"never\"\n"
         f"only = {json.dumps(enabled_steps)}\n"
     )
 
