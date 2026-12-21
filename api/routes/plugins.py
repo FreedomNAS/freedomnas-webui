@@ -107,53 +107,53 @@ def job_state(since: int = 0) -> dict:
     return {**_job, "lines": lines, "next": first + len(_output), "from": start}
 
 
-async def _run(kind: str, command: str) -> None:
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            *shlex.split(command),
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT,
-            start_new_session=True,
-        )
-    except OSError as exc:
-        _job.update(state="failed", error=f"Could not start: {exc}", finished=_now())
-        return
+async def _run(kind: str, steps: list) -> None:
+    for number, command in enumerate(steps):
+        if number:
+            _output.append(f"$ {command}")
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *shlex.split(command),
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            _job.update(state="failed", error=f"Could not start: {exc}", finished=_now())
+            return
 
-    async def pump():
-        global _dropped
-        async for raw in proc.stdout:
-            if len(_output) == _output.maxlen:
-                _dropped += 1
-            _output.append(raw.decode(errors="replace").rstrip())
+        async def pump():
+            global _dropped
+            async for raw in proc.stdout:
+                if len(_output) == _output.maxlen:
+                    _dropped += 1
+                _output.append(raw.decode(errors="replace").rstrip())
 
-    try:
-        await asyncio.wait_for(asyncio.gather(pump(), proc.wait()), TIMEOUTS[kind])
-    except asyncio.TimeoutError:
-        proc.kill()
-        await proc.wait()
-        _job.update(state="failed", error=f"Stopped after {TIMEOUTS[kind] // 60} minutes",
-                    exit_code=proc.returncode, finished=_now())
-        return
-    failed = proc.returncode != 0
-    _job.update(
-        state="failed" if failed else "done",
-        error=f"The command ended with exit code {proc.returncode}" if failed else None,
-        exit_code=proc.returncode,
-        finished=_now(),
-    )
+        try:
+            await asyncio.wait_for(asyncio.gather(pump(), proc.wait()), TIMEOUTS[kind])
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            _job.update(state="failed", error=f"Stopped after {TIMEOUTS[kind] // 60} minutes",
+                        exit_code=proc.returncode, finished=_now())
+            return
+        if proc.returncode != 0:
+            _job.update(state="failed", error=f"The command ended with exit code {proc.returncode}",
+                        exit_code=proc.returncode, finished=_now())
+            return
+    _job.update(state="done", error=None, exit_code=0, finished=_now())
 
 
 def _start(kind: str, module_id, command) -> dict:
     global _dropped
-    if isinstance(command, list):
-        command = " && ".join(command)
+    steps = command if isinstance(command, list) else [command]
     _output.clear()
     _dropped = 0
-    _output.append(f"$ {command}")
+    _output.append(f"$ {steps[0]}")
     _job.update(kind=kind, module=module_id, state="running", error=None,
                 started=_now(), finished=None, exit_code=None)
-    asyncio.get_running_loop().create_task(_run(kind, command))
+    asyncio.get_running_loop().create_task(_run(kind, steps))
     return {"job": job_state()}
 
 

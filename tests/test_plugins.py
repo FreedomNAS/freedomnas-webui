@@ -123,7 +123,26 @@ def test_removing_takes_the_installed_package(client, listings, launched):
     r = client.delete("/api/plugins/containers")
     assert r.status == 200
     wait_for(lambda: client.get("/api/plugins/job").body["state"] == "done")
-    assert launched == [["apt", "remove", "-y", "freedomnas-module-containers"]]
+    assert launched == [["apt-get", "purge", "--autoremove", "-y", "freedomnas-module-containers"]]
+
+
+def test_a_command_in_steps_runs_each_step_and_stops_at_a_failure(client, listings, monkeypatch):
+    argv = []
+    real = asyncio.create_subprocess_exec
+
+    async def fake(*args, **kwargs):
+        argv.append(list(args))
+        return await real("sh", "-c", "exit 0" if len(argv) == 1 else "echo nope; exit 3", **kwargs)
+
+    monkeypatch.setattr(plugins.asyncio, "create_subprocess_exec", fake)
+    monkeypatch.setattr(plugins, "_command", lambda engine, action, **kw: [
+        f"pkg delete -y {kw['package_name']}", "pkg autoremove -y", "never run"])
+    assert client.delete("/api/plugins/containers").status == 200
+    wait_for(lambda: client.get("/api/plugins/job").body["state"] == "failed")
+    assert argv == [["pkg", "delete", "-y", "freedomnas-module-containers"], ["pkg", "autoremove", "-y"]]
+    job = client.get("/api/plugins/job").body
+    assert job["exit_code"] == 3
+    assert job["lines"] == ["$ pkg delete -y freedomnas-module-containers", "$ pkg autoremove -y", "nope"]
 
 
 def test_one_job_at_a_time_and_never_during_an_update(client, listings, launched, monkeypatch):
