@@ -25,6 +25,7 @@ from freedomnas import orchestrator, tls
 from freedomnas.engine import CommandExecutionError, CommandTranslationError
 from freedomnas.config import ConfigurationException
 from freedomnas.module_loader import ModuleLoader, ModuleLoaderException
+from api import sessions
 from api.deps import authenticate_account, check_password, get_config, get_engine, is_administrator
 from api.cli_hints import cli
 from api.routes.users import password_problem, set_own_password
@@ -145,4 +146,5 @@ async def change_password(body: dict):
         set_own_password(get_engine(), get_config(), username, new)
     except (CommandExecutionError, CommandTranslationError, ConfigurationException) as exc:
         return JSONResponse(status_code=500, content={"detail": str(exc)})
+    sessions.end_all(username)
     return {"username": username, "detail": "Password changed"}

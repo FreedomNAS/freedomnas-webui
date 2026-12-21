@@ -6,10 +6,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const theme = localStorage.getItem('fnas_theme') || 'dark';
   document.documentElement.setAttribute('data-theme', theme);
 
-  if (sessionStorage.getItem('fnas_auth')) {
-    redirectAfterLogin();
-    return;
-  }
+  sessionStorage.removeItem('fnas_auth');
+  fetch('/api/auth/session').then(res => {
+    if (res.ok) redirectAfterLogin();
+  }).catch(() => {});
 
   const form  = document.getElementById('auth-form');
   const user  = document.getElementById('field-user');
@@ -72,12 +72,14 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   async function signIn(u, p) {
-    const headers = { 'Authorization': `Basic ${btoa(`${u}:${p}`)}` };
-    let res = await fetch('/api/system/info', { headers });
-    if (res.status === 503) res = await fetch('/api/setup/whoami', { headers });
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: u, password: p }),
+    });
+    const body = await res.json().catch(() => ({}));
 
     if (res.status === 401) {
-      const body = await res.json().catch(() => ({}));
       if (body.detail === PASSWORD_EXPIRED) {
         askNewPassword(u, p);
         return;
@@ -88,24 +90,17 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    if (res.status === 403) {
-      res = await fetch('/api/account/me', { headers });
-      if (res.ok) {
-        remember(u, p);
+    if (res.ok) {
+      sessionStorage.setItem('fnas_user', body.username || u);
+      if (!body.administrator) {
         location.href = '/account/';
         return;
       }
-      showError(`Unexpected response (${res.status}). Try again.`);
-      return;
-    }
-
-    if (res.ok) {
-      remember(u, p);
       redirectAfterLogin();
       return;
     }
 
-    showError(`Unexpected response (${res.status}). Try again.`);
+    showError(body.detail || `Unexpected response (${res.status}). Try again.`);
   }
 
   function askNewPassword(u, p) {
@@ -116,12 +111,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('field-new').focus();
   }
 
-  function remember(u, p) {
-    sessionStorage.setItem('fnas_auth', btoa(`${u}:${p}`));
-    sessionStorage.setItem('fnas_user', u);
-  }
-
-  function showError(msg) {
+  function showError(msg, kind = 'err') {
+    err.className = `alert alert-${kind}`;
     err.textContent = msg;
     err.hidden = false;
   }
@@ -136,6 +127,9 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.textContent = on ? 'Signing in…' : 'Sign In';
   }
 
+  if (new URLSearchParams(location.search).get('expired')) {
+    showError('Your session ended: sign in again.', 'warn');
+  }
   user.focus();
 });
 

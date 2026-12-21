@@ -34,7 +34,7 @@ from freedomnas.engine import CommandExecutionError, CommandTranslationError
 from freedomnas.config import ConfigurationException, normalize_user
 from freedomnas import shadow, usershares
 from freedomnas.package_manager import admin_groups_present
-from api.deps import _basic_credentials, authenticate, get_config, get_engine
+from api.deps import authenticate, get_config, get_engine, password_matches
 from api.cli_hints import HIDDEN
 from api.routes import storage
 from api.routes.system import timezone_problem
@@ -57,14 +57,14 @@ _USERNAME = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 _HOSTNAME = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 
 
-def _admin_problem(admin: dict, login: str, login_password: str, chosen: bool = False) -> Optional[str]:
+def _admin_problem(admin: dict, login: str, chosen: bool = False) -> Optional[str]:
     name = (admin.get("username") or "").strip() or login
     password = admin.get("password") or ""
     if not _USERNAME.match(name):
         return "The administrator's name starts with a lowercase letter and holds lowercase letters, digits, _ and -"
     if len(password) < MIN_PASSWORD_LENGTH:
         return f"The administrator's password must be at least {MIN_PASSWORD_LENGTH} characters"
-    if password == login_password and not chosen:
+    if not chosen and password_matches(login, password):
         return "Choose a new password: the one this system started with cannot stay"
     return _credentials_problem(name, password) or None
 
@@ -233,8 +233,7 @@ async def initialize(body: dict, request: Request, username: str = Depends(authe
     problem = timezone_problem(timezone)
     if problem:
         return JSONResponse(status_code=422, content={"detail": problem})
-    _, login_password = _basic_credentials(request)
-    problem = _admin_problem(admin, username, login_password, config.setup_pending_kind() == "install")
+    problem = _admin_problem(admin, username, config.setup_pending_kind() == "install")
     if problem:
         return JSONResponse(status_code=422, content={"detail": problem})
     if not state_pool:
@@ -290,8 +289,7 @@ def _finish_restore(engine, config, body: dict, request: Request, username: str)
     and SSH, held off by the first boot, comes back only if asked for.
     """
     admin = body.get("admin") or {}
-    _, login_password = _basic_credentials(request)
-    problem = _admin_problem(admin, username, login_password, config.setup_pending_kind() == "install")
+    problem = _admin_problem(admin, username, config.setup_pending_kind() == "install")
     if problem:
         return JSONResponse(status_code=422, content={"detail": problem})
     if not isinstance(body.get("ssh", False), bool):

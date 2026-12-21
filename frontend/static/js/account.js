@@ -26,9 +26,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     setLoading(btn, true, 'Changing…');
     try {
-      await apiJSON('POST', '/api/account/password',
-        { username: me.username, password: current, new_password: fresh });
-      Auth.set(me.username, fresh);
+      const res = await fetch('/api/account/password', {
+        method: 'POST',
+        headers: sessionHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ username: me.username, password: current, new_password: fresh }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+      const again = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: me.username, password: fresh }),
+      });
+      if (!again.ok) {
+        location.href = '/auth/';
+        return;
+      }
       e.target.reset();
       toast('Password changed.', 'ok');
     } catch (err) {

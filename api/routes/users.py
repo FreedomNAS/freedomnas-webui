@@ -24,6 +24,7 @@ from freedomnas.engine import CommandExecutionError, CommandTranslationError
 from freedomnas.config import ConfigurationException
 from freedomnas.package_manager import admin_groups_present
 from freedomnas import groupshares, loginshell
+from api import sessions
 from api.deps import authenticate, get_config, get_engine
 from api.cli_hints import cli
 
@@ -285,6 +286,8 @@ async def set_user_password(target: str, body: dict, username: str = Depends(aut
         _set_password(engine, target, password)
     except (CommandExecutionError, CommandTranslationError) as exc:
         return JSONResponse(status_code=500, content={"detail": str(exc)})
+    if target != username:
+        sessions.end_all(target)
     return {"detail": f"Password updated for {target}"}
 
 
@@ -355,4 +358,5 @@ async def delete_user(target: str, username: str = Depends(authenticate)):
         config.remove_user(target)
     except (CommandExecutionError, CommandTranslationError, ConfigurationException) as exc:
         return JSONResponse(status_code=500, content={"detail": str(exc)})
+    sessions.end_all(target)
     return {"detail": f"User {target} deleted"}

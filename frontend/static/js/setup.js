@@ -8,20 +8,30 @@ document.addEventListener('DOMContentLoaded', async () => {
   const theme = localStorage.getItem('fnas_theme') || 'dark';
   document.documentElement.setAttribute('data-theme', theme);
 
-  const auth = sessionStorage.getItem('fnas_auth');
+  sessionStorage.removeItem('fnas_auth');
   const login = sessionStorage.getItem('fnas_user') || 'admin';
-  if (!auth) { location.href = '/auth/?next=/setup/'; return; }
+  if (!sessionStorage.getItem('fnas_user')) { location.href = '/auth/?next=/setup/'; return; }
+
+  let lastActivity = Date.now();
+  let toldActivity = Date.now();
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(kind => addEventListener(kind, () => {
+    lastActivity = Date.now();
+    if (lastActivity - toldActivity < 60000) return;
+    toldActivity = lastActivity;
+    fetch('/api/auth/session', { headers: { 'X-FreedomNAS-Active': '1' } }).catch(() => {});
+  }, { capture: true, passive: true }));
 
   async function api(method, path, body) {
-    const opts = { method, headers: { 'Authorization': `Basic ${auth}` } };
+    const opts = { method, headers: {} };
+    if (Date.now() - lastActivity < 60000) opts.headers['X-FreedomNAS-Active'] = '1';
     if (body !== undefined) {
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
     }
     const res = await fetch(path, opts);
     if (res.status === 401) {
-      sessionStorage.removeItem('fnas_auth');
-      location.href = '/auth/?next=/setup/';
+      sessionStorage.removeItem('fnas_user');
+      location.href = '/auth/?next=/setup/&expired=1';
       throw new Error('signed out');
     }
     return res;
@@ -76,8 +86,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else clearErr('f-admin-name');
     if (pass.length < MIN_PASSWORD) {
       fieldErr('f-admin-pass', `At least ${MIN_PASSWORD} characters.`); ok = false;
-    } else if (!passwordChosen && btoa(`${login}:${pass}`) === auth) {
-      fieldErr('f-admin-pass', 'Choose a new password, not the one you signed in with.'); ok = false;
     } else clearErr('f-admin-pass');
     if (pass2 !== pass) { fieldErr('f-admin-pass2', 'The passwords differ.'); ok = false; }
     else clearErr('f-admin-pass2');
@@ -155,8 +163,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     else showStep(1);
   });
   document.getElementById('btn-initialize').addEventListener('click', initialize);
-  document.getElementById('btn-go-auth').addEventListener('click', () => {
-    sessionStorage.removeItem('fnas_auth');
+  document.getElementById('btn-go-auth').addEventListener('click', async () => {
+    try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* the cookie goes anyway */ }
     sessionStorage.removeItem('fnas_user');
     location.href = '/auth/';
   });

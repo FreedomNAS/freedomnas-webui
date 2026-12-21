@@ -23,13 +23,13 @@ from api.deps import get_config, get_engine
 from freedomnas import tls
 from freedomnas.engine import CommandTranslationError
 from api.module_discovery import discover_community_modules
-from api.routes import (account, disks, network, plugins, restore, services, setup, shares, storage, system,
-                        updates, users)
+from api.routes import (account, auth, disks, network, plugins, restore, services, setup, shares, storage,
+                        system, updates, users)
 from websocket import terminal
 
-EXEMPT_PREFIXES = ("/api/setup", "/api/restore")
+EXEMPT_PREFIXES = ("/api/setup", "/api/restore", "/api/auth")
 EXEMPT_EXACT    = {"/api/system/status"}
-RESTORE_OPEN    = ("/restoring/", "/api/restore/", "/static/", "/freedomnas-ca.crt")
+RESTORE_OPEN    = ("/restoring/", "/api/restore/", "/api/auth/", "/static/", "/freedomnas-ca.crt")
 
 
 @asynccontextmanager
@@ -114,6 +114,7 @@ app.include_router(disks.router,    prefix="/api/storage/disks", tags=["disks"])
 app.include_router(plugins.router,  prefix="/api/plugins", tags=["plugins"])
 app.include_router(setup.router,   prefix="/api/setup",   tags=["setup"])
 app.include_router(account.router, prefix="/api/account", tags=["account"])
+app.include_router(auth.router,    prefix="/api/auth",    tags=["auth"])
 app.include_router(restore.router, prefix="/api/restore", tags=["restore"])
 app.include_router(terminal.router)
 

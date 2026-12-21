@@ -3,30 +3,53 @@
 'use strict';
 
 // ── Auth ────────────────────────────────────────────────────────────────────
+// The session lives on the server, behind an HttpOnly cookie (api/sessions.py):
+// the browser keeps only the account's name, for the page to show.
 const Auth = {
-  key: 'fnas_auth',
   userKey: 'fnas_user',
 
-  get()     { return sessionStorage.getItem(this.key); },
   getUser() { return sessionStorage.getItem(this.userKey) || 'admin'; },
-  set(u, p) {
-    sessionStorage.setItem(this.key, btoa(`${u}:${p}`));
-    sessionStorage.setItem(this.userKey, u);
-  },
+  setUser(u) { sessionStorage.setItem(this.userKey, u); },
+  isLoggedIn() { return !!sessionStorage.getItem(this.userKey); },
   clear() {
-    sessionStorage.removeItem(this.key);
     sessionStorage.removeItem(this.userKey);
+    sessionStorage.removeItem('fnas_auth');
   },
-  isLoggedIn() { return !!this.get(); },
+  async signOut() {
+    try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* the cookie goes anyway */ }
+    this.clear();
+  },
 };
+
+// The session ends after 15 minutes without anything the person did. Only the
+// requests sent within a minute of a click, a key or a touch keep it alive:
+// the ones a page sends on its own, every few seconds, do not.
+// Typing into a long form sends no request for a while, so the page tells the
+// server about activity once a minute at most, by itself.
+const Activity = {
+  last: Date.now(),
+  told: Date.now(),
+  recent() { return Date.now() - this.last < 60000; },
+  seen() {
+    this.last = Date.now();
+    if (this.last - this.told < 60000) return;
+    this.told = this.last;
+    fetch('/api/auth/session', { headers: { 'X-FreedomNAS-Active': '1' } }).catch(() => {});
+  },
+};
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(kind =>
+  addEventListener(kind, () => Activity.seen(), { capture: true, passive: true }));
+
+function sessionHeaders(headers = {}) {
+  if (Activity.recent()) headers['X-FreedomNAS-Active'] = '1';
+  return headers;
+}
 
 // ── API ─────────────────────────────────────────────────────────────────────
 async function api(method, path, body = null) {
-  const headers = { 'Content-Type': 'application/json' };
-  const auth = Auth.get();
-  if (auth) headers['Authorization'] = `Basic ${auth}`;
+  const headers = sessionHeaders({ 'Content-Type': 'application/json' });
 
-  const opts = { method, headers };
+  const opts = { method, headers, credentials: 'same-origin' };
   if (body !== null) opts.body = JSON.stringify(body);
 
   let res;
@@ -39,7 +62,7 @@ async function api(method, path, body = null) {
   if (res.status === 401) {
     Auth.clear();
     const next = encodeURIComponent(location.pathname);
-    location.href = `/auth/?next=${next}`;
+    location.href = `/auth/?next=${next}&expired=1`;
     throw new Error('Unauthorized');
   }
 
@@ -442,8 +465,8 @@ function initShared({ limited = false } = {}) {
 
   document.getElementById('btn-theme')?.addEventListener('click', () => Theme.toggle());
   document.getElementById('btn-sidebar-toggle')?.addEventListener('click', () => Sidebar.toggle());
-  document.getElementById('btn-logout')?.addEventListener('click', () => {
-    Auth.clear();
+  document.getElementById('btn-logout')?.addEventListener('click', async () => {
+    await Auth.signOut();
     location.href = '/auth/';
   });
 

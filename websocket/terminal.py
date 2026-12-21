@@ -1,10 +1,12 @@
 """
 /ws/updates/terminal — WebSocket endpoint that streams topgrade output.
 
-The client authenticates by sending {"auth": "<base64 user:password>"} as its
-first frame — the same Basic blob the REST calls carry, since a browser
-cannot set an Authorization header on a WebSocket. Nothing runs before that
-check passes: this endpoint starts a system update.
+The browser authenticates with its session cookie, which goes with the
+handshake (api/sessions.py). Another client sends {"auth": "<base64
+user:password>"} as its first frame instead, since it cannot set an
+Authorization header on a WebSocket either. Nothing runs before that check
+passes: this endpoint starts a system update. An update that has started
+runs to its end even if the session ends meanwhile.
 
 The authenticated name is also what the update runs as. topgrade refuses to
 run as root by design — it calls sudo itself for the steps that need it — so
@@ -39,7 +41,7 @@ from freedomnas.engine import CommandExecutionError, CommandTranslationError
 from freedomnas.config import ConfigurationException
 from freedomnas import bootenv, bootstate
 from api import restart
-from api.deps import get_config, get_engine, is_administrator, verify_credentials
+from api.deps import get_config, get_engine, is_administrator, session_account, verify_credentials
 from api.routes import plugins
 from api.routes.updates import DEFAULT_STEPS, write_topgrade_config
 
@@ -103,10 +105,18 @@ async def _close(ws: WebSocket, code: int = 1000) -> None:
 
 async def _authenticate_socket(websocket: WebSocket):
     """
-    Read the opening frame and check it against PAM.
+    The browser's session cookie, sent with the handshake; without one, the
+    opening frame, checked against PAM.
 
     Returns the username, or None once the socket has been closed.
     """
+    username = session_account(websocket)
+    if username:
+        if is_administrator(username):
+            return username
+        await _send(websocket, "stderr", "This account is not an administrator")
+        await _close(websocket, 4403)
+        return None
     try:
         raw = await asyncio.wait_for(
             websocket.receive_text(), timeout=AUTH_TIMEOUT_SECONDS

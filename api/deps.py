@@ -26,6 +26,8 @@ from freedomnas.config import ConfigurationManager
 from api.serve import PEER_UID
 from freedomnas import shadow
 
+from api import sessions
+
 logger = logging.getLogger("freedomnas.webui.auth")
 
 # The credentials are Basic, but the challenge is not: a browser that sees
@@ -184,7 +186,7 @@ _samba_checked: set = set()
 _samba_lock = threading.Lock()
 
 
-def _samba_account(username: str, password: str) -> None:
+def samba_account(username: str, password: str) -> None:
     with _samba_lock:
         if username in _samba_checked:
             return
@@ -234,16 +236,30 @@ def local_account(request: Request) -> Optional[str]:
         raise _unauthorized("Unknown local account")
 
 
+def session_account(request) -> Optional[str]:
+    """
+    The account of the browser session the request's cookie names, kept
+    alive only by a request that follows something the person did.
+    """
+    return sessions.lookup(request.cookies.get(sessions.COOKIE),
+                           active=request.headers.get(sessions.ACTIVITY_HEADER) == "1")
+
+
+def password_matches(username: str, password: str) -> bool:
+    """Whether this is the account's password, without counting a miss as a failed sign-in."""
+    return bool(password) and pam.pam().authenticate(username, password)
+
+
 def authenticate_account(request: Request) -> str:
     """
     Verify credentials via PAM, for what every account may see and do for
     itself.
     """
-    local = local_account(request)
+    local = local_account(request) or session_account(request)
     if local:
         return local
     username, password = _signed_in(request)
-    _samba_account(username, password)
+    samba_account(username, password)
     return username
 
 
@@ -254,7 +270,7 @@ def authenticate(request: Request) -> str:
     401 as in _signed_in(), 403 when the credentials are right but the
     account is not in the edition's admin group.
     """
-    local = local_account(request)
+    local = local_account(request) or session_account(request)
     username, password = (local, None) if local else _signed_in(request)
     if not is_administrator(username):
         raise HTTPException(
@@ -262,5 +278,5 @@ def authenticate(request: Request) -> str:
             detail="This account is not an administrator",
         )
     if password is not None:
-        _samba_account(username, password)
+        samba_account(username, password)
     return username

@@ -422,7 +422,7 @@ function followPending(target, toDhcp) {
 
 async function pollPending() {
   const res = await fetch('/api/network/pending', {
-    headers: { Authorization: `Basic ${Auth.get()}` },
+    headers: sessionHeaders(),
     signal: AbortSignal.timeout(3000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);

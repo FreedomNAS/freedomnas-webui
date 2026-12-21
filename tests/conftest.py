@@ -276,9 +276,9 @@ class Client:
         self.host = host
         self.auth = auth
 
-    def request(self, method, path, body=None, auth=..., raw=None):
+    def request(self, method, path, body=None, auth=..., raw=None, headers=None):
         auth = self.auth if auth is ... else auth
-        headers = {}
+        headers = dict(headers or {})
         if auth is not None:
             headers["Authorization"] = f"Basic {basic(*auth)}"
         data = raw
