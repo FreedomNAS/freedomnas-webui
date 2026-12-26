@@ -53,15 +53,10 @@ router = APIRouter()
 ))
 async def list_interfaces(username: str = Depends(authenticate)):
     engine = get_engine()
-    os_info = engine.get_os_info()
+    action = "list_interfaces_json" if "list_interfaces_json" in engine.list_actions("network") else "list_interfaces"
     try:
-        if os_info["os_family"] == "bsd":
-            # FreeBSD: use the JSON-capable key (spec §11.3)
-            stdout, _ = engine.execute("network", "list_interfaces_json")
-            return {"interfaces": json.loads(stdout)}
-        else:
-            stdout, _ = engine.execute("network", "list_interfaces")
-            return {"interfaces": json.loads(stdout)}
+        stdout, _ = engine.execute("network", action)
+        return {"interfaces": json.loads(stdout)}
     except (CommandExecutionError, CommandTranslationError) as exc:
         return JSONResponse(status_code=500, content={"detail": str(exc)})
 

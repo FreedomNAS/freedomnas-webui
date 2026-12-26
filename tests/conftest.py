@@ -208,6 +208,13 @@ def setup_pending_file(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def no_host_accounts(monkeypatch):
+    """The accounts of the machine running the tests are not the NAS's."""
+    from freedomnas import loginshell
+    monkeypatch.setattr(loginshell, "current", lambda username: None)
+
+
+@pytest.fixture(autouse=True)
 def clean_module_state():
     deps._failures.clear()
     deps._locked_until.clear()

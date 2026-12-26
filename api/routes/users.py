@@ -137,7 +137,7 @@ async def create_user(body: dict, username: str = Depends(authenticate)):
         create_account(
             get_engine(), get_config(), new_user, password,
             groups=groups,
-            shell=body.get("shell", "/bin/bash"),
+            shell=body.get("shell"),
             uid=body.get("uid"),
             gid=body.get("gid"),
         )
@@ -174,11 +174,12 @@ def password_problem(username: str, password: str) -> str:
 
 
 def create_account(engine, config, new_user: str, password: str, groups=(),
-                   shell: str = "/bin/bash", uid=None, gid=None) -> None:
+                   shell: Optional[str] = None, uid=None, gid=None) -> None:
     """
     Create an OS account with its system and Samba password, and record it.
     Raises on failure; an account that failed after useradd is taken back.
     """
+    shell = shell or engine.get_profile_value("users", "login_shell")
     groups = list(groups) + [g for g in groupshares.everyone_groups(config) if g not in groups]
     if engine.get_profile_value("users", "sudo_group") in groups:
         groups += [g for g in admin_groups_present(engine) if g not in groups]

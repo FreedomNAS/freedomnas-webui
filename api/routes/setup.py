@@ -122,7 +122,7 @@ def _set_up_admin(engine, config, admin: dict, login: str) -> str:
     sudo_group = engine.get_profile_value("users", "sudo_group")
     if name != login and not _account_exists(engine, name):
         engine.execute("users", "create", username=name, groups=sudo_group,
-                       shell="/bin/bash", uid="", gid="")
+                       shell=engine.get_profile_value("users", "login_shell"), uid="", gid="")
     _set_password(engine, name, password)
     config.add_user(_as_admin(config, name, sudo_group))
     apply_login_shell(engine, name, True)

@@ -893,7 +893,7 @@ def _annotate(engine, config, report: dict) -> dict:
         for user in share.get("users", []):
             if user not in known:
                 report["users"].append({"username": user, "uid": None, "groups": [],
-                                        "shell": "/bin/bash", "admin": False})
+                                        "shell": None, "admin": False})
                 known.add(user)
     for user in report["users"]:
         user["exists_here"] = _user_exists(engine, user["username"])
