@@ -365,10 +365,9 @@ def test_an_encrypted_pool_gets_its_keyslots_and_no_secret_in_the_config(client,
     assert r.status == 200
     [create] = engine.called("zfs", "pool_create_encrypted")
     assert "-O" in create.argv and "encryption=aes-256-gcm" in create.argv
-    location = next(a for a in create.argv if a.startswith("keylocation=file://"))
-    keyfile = Path(location.removeprefix("keylocation=file://"))
-    assert keyfile.parent == tmp_path / "run"
-    assert not keyfile.exists()
+    assert "keylocation=prompt" in create.argv
+    assert isinstance(create.stdin, bytes) and len(create.stdin) == 32
+    assert not any(create.stdin in p.read_bytes() for p in tmp_path.rglob("*") if p.is_file())
     slots = json.loads((tmp_path / "keyslots" / "vault.json").read_text())
     assert set(slots["slots"]) == {"passphrase", "usb"}
     assert config.get_pool("vault")["encrypted"] is True
@@ -378,7 +377,7 @@ def test_an_encrypted_pool_gets_its_keyslots_and_no_secret_in_the_config(client,
 
 
 def test_the_usb_devices_are_the_removable_partitions(client, engine):
-    engine.outputs[("media", "list_removable")] = "sda 0 disk\nsda1 0 part\nsdh 1 disk\nsdh1 1 part"
+    engine.outputs[("media", "list_removable")] = "/dev/sdh1\n"
     r = client.get("/api/storage/usb-devices")
     assert r.status == 200 and r.body == {"devices": ["/dev/sdh1"]}
 
@@ -388,7 +387,7 @@ def test_the_usb_devices_are_the_removable_partitions(client, engine):
     (["/dev/sdh1"], False, "only unlocks an encrypted pool"),
 ])
 def test_a_usb_key_goes_only_on_a_removable_stick_of_an_encrypted_pool(client, engine, usb, encrypted, detail):
-    engine.outputs[("media", "list_removable")] = "sda1 0 part\nsdh1 1 part"
+    engine.outputs[("media", "list_removable")] = "/dev/sdh1"
     r = client.post("/api/storage/pools", {
         "name": "vault", "devices": ["/dev/sdc"], "encrypted": encrypted,
         "master_passphrase": "correct horse battery", "usb_devices": usb,
@@ -399,7 +398,7 @@ def test_a_usb_key_goes_only_on_a_removable_stick_of_an_encrypted_pool(client, e
 
 
 def test_the_usb_key_is_written_and_the_keyslots_go_on_the_pool(client, engine, config, tmp_path):
-    engine.outputs[("media", "list_removable")] = "sdh1 1 part"
+    engine.outputs[("media", "list_removable")] = "/dev/sdh1"
     r = client.post("/api/storage/pools", {
         "name": "vault", "devices": ["/dev/sdc"], "encrypted": True,
         "master_passphrase": "correct horse battery", "usb_devices": ["/dev/sdh1"],

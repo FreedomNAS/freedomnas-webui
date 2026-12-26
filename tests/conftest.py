@@ -178,7 +178,6 @@ def engine(monkeypatch, files, tmp_path):
     recording = RecordingEngine(files)
     monkeypatch.setattr(deps, "_get_engine", lambda: recording)
     monkeypatch.setattr(keymgmt, "KEYSLOT_DIR", tmp_path / "keyslots")
-    monkeypatch.setattr(keymgmt, "RUNTIME_KEY_DIR", tmp_path / "run")
     monkeypatch.setattr(keymgmt, "USB_MOUNTPOINT", tmp_path / "run" / "usbkey")
     return recording
 
